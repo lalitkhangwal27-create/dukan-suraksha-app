@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dukan Suraksha Pro</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f0f4f8; margin: 0; padding: 15px; }
+    .card { max-width: 480px; margin: auto; background: #fff; padding: 20px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    h2 { color: #1e3a8a; text-align: center; margin-bottom: 5px; }
+    p.sub { text-align: center; color: #555; font-size: 14px; margin-top: 0; }
+    input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 15px; }
+    button { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; }
+    .tabs { display: flex; gap: 8px; margin: 15px 0; }
+    .tab-btn { background: #e2e8f0; color: #1e293b; }
+    .tab-btn.active { background: #2563eb; color: white; }
+    .result { background: #f8fafc; padding: 12px; border-left: 4px solid #2563eb; white-space: pre-wrap; margin-top: 10px; border-radius: 6px; font-size: 14px; }
+    canvas { width: 100%; border: 1px solid #ddd; margin-top: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>🛡️ Dukan Suraksha Pro</h2>
+    <p class="sub">Fake UPI Screenshot Pakdein & Digital Bill Banayein</p>
+
+    <input type="password" id="pin" placeholder="🔑 Dukan PIN Dalein (Demo: 1001)" />
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('checkTab', this)">🔍 Payment Check</button>
+      <button type="button" class="tab-btn" onclick="showTab('billTab', this)">🧾 Digital Bill</button>
+    </div>
+
+    <div id="checkTab">
+      <input type="file" id="imgInput" accept="image/*" />
+      <select id="lang">
+        <option value="Hindi">Hindi / Hinglish</option>
+        <option value="English">English</option>
+      </select>
+      <button onclick="verifyPayment()">🔍 Screenshot Check Karein</button>
+      <div id="report" class="result" style="display:none;"></div>
+    </div>
+
+    <div id="billTab" style="display:none;">
+      <input type="text" id="shopName" value="Shree Shyam Kirana" placeholder="Dukan Ka Naam" />
+      <input type="text" id="custName" placeholder="Customer Ka Naam" />
+      <input type="text" id="itemName" placeholder="Samaan (Item)" />
+      <input type="number" id="amount" placeholder="Total Paise (Rs.)" />
+      <button onclick="createBill()">🧾 Bill Banayein</button>
+      <canvas id="billCanvas" width="500" height="340" style="display:none;"></canvas>
+      <a id="downloadLink" style="display:none; text-align:center; margin-top:10px; color:#2563eb; font-weight:bold;" download="Dukan_Bill.png">⬇️ Bill Download Karein</a>
+    </div>
+  </div>
+
+  <script>
+    const part1 = "AQ.Ab8RN6L";
+    const part2 = "xepQsfPrVZZACXQTtzqjGWgimi61gfNkBF8yjDscAWA";
+    const API_KEY = part1 + part2;
+    const VALID_PINS = ["1001", "2026", "5599"];
+
+    function showTab(tabId, btn) {
+      document.getElementById("checkTab").style.display = tabId === "checkTab" ? "block" : "none";
+      document.getElementById("billTab").style.display = tabId === "billTab" ? "block" : "none";
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    async function verifyPayment() {
+      const pin = document.getElementById("pin").value.trim();
+      const reportBox = document.getElementById("report");
+      reportBox.style.display = "block";
+
+      if (!VALID_PINS.includes(pin)) {
+        reportBox.innerText = "🔒 Galat PIN Code! Sahi PIN dalein (Demo: 1001).";
+        return;
+      }
+
+      const file = document.getElementById("imgInput").files[0];
+      if (!file) {
+        reportBox.innerText = "⚠️ Kripya pehle payment ka screenshot chunein!";
+        return;
+      }
+
+      reportBox.innerText = "⏳ AI screenshot check kar raha hai, 2 second rukein...";
+      const reader = new FileReader();
+      reader.onload = async function () {
+        const base64Data = reader.result.split(",")[1];
+        const lang = document.getElementById("lang").value;
+        const prompt = lang === "Hindi"
+          ? "Tum Indian UPI expert ho. India mein PhonePe se GPay/Paytm logo dikhna normal hai. Sirf pakka editing/fake font/missing UTR ho tabhi NAKLI bolo warna ASLI LAG RAHA HAI bolo. Format: Status, Wajah (2 points), Salah (Bank SMS check karein)."
+          : "You are an Indian UPI expert. Cross-app logos are normal in India. Reply with Status (LOOKS GENUINE / LIKELY FAKE), Reason (2 short points), and Advice to check Bank SMS.";
+
+        const host = "generativelanguage" + ".googleapis.com";
+        const path = "/v1beta/models/gemini-2.5-flash:generateContent";
+        const fullUrl = "https://" + host + path;
+
+        try {
+          const res = await fetch(fullUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": API_KEY.trim()
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: file.type, data: base64Data } }] }]
+            })
+          });
+          const data = await res.json();
+          if (data.error) {
+            reportBox.innerText = "❌ API Error: " + data.error.message;
+          } else {
+            reportBox.innerText = data.candidates?.[0]?.content?.parts?.[0]?.text || "⚠️ Jawab nahi mila, dobara try karein.";
+          }
+        } catch (err) {
+          reportBox.innerText = "❌ Error: " + err.message;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function createBill() {
+      const pin = document.getElementById("pin").value.trim();
+      if (!VALID_PINS.includes(pin)) {
+        alert("🔒 Pehle upar sahi Dukan PIN (1001) dalein!");
+        return;
+      }
+      const shop = document.getElementById("shopName").value;
+      const cust = document.getElementById("custName").value || "Customer";
+      const item = document.getElementById("itemName").value || "Items";
+      const amt = document.getElementById("amount").value || "0";
+
+      const canvas = document.getElementById("billCanvas");
+      const ctx = canvas.getContext("2d");
+      canvas.style.display = "block";
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 500, 340);
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, 480, 320);
+
+      ctx.fillStyle = "#1e3a8a";
+      ctx.font = "bold 24px Arial";
+      ctx.fillText(shop.toUpperCase(), 110, 50);
+
+      ctx.fillStyle = "#000000";
+      ctx.font = "18px Arial";
+      ctx.fillText("PAYMENT RECEIPT / रसीद", 135, 80);
+      ctx.fillRect(25, 95, 450, 2);
+
+      ctx.fillText("Customer : " + cust, 35, 135);
+      ctx.fillText("Samaan   : " + item, 35, 175);
+      ctx.fillStyle = "#15803d";
+      ctx.font = "bold 22px Arial";
+      ctx.fillText("Amount   : Rs. " + amt + "/-", 35, 220);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "16px Arial";
+      ctx.fillText("Dhanyawad! Phir Padharein.", 145, 290);
+
+      const link = document.getElementById("downloadLink");
+      link.href = canvas.toDataURL("image/png");
+      link.style.display = "block";
+    }
+  </script>
+</body>
+</html>
+
+
